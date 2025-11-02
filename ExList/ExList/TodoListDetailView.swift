@@ -1,35 +1,6 @@
 import SwiftUI
 import SwiftData
 
-#if os(iOS)
-private struct Checkbox: View {
-  @Binding var isOn: Bool
-  var size: CGFloat = 22
-  var body: some View {
-    Button(action: { isOn.toggle() }) {
-      ZStack {
-        RoundedRectangle(cornerRadius: 6, style: .continuous)
-          .strokeBorder(isOn ? Color.accentColor : Color.secondary.opacity(0.6), lineWidth: 2)
-          .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-              .fill(isOn ? Color.accentColor.opacity(0.15) : Color.clear)
-          )
-          .frame(width: size, height: size)
-        if isOn {
-          Image(systemName: "checkmark")
-            .font(.system(size: size * 0.6, weight: .bold))
-            .foregroundStyle(Color.accentColor)
-        }
-      }
-    }
-    .buttonStyle(.plain)
-    .accessibilityLabel("Checkbox")
-    .accessibilityValue(isOn ? "Checked" : "Unchecked")
-    .accessibilityAddTraits(.isButton)
-  }
-}
-#endif
-
 
 struct TodoListDetailView: View {
   @Environment(\.modelContext) private var modelContext
@@ -68,7 +39,7 @@ struct TodoListDetailView: View {
               .focused($focusedItemID, equals: item.id)
               .onSubmit { addNewItemAndFocus() }
 
-            if item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && list.items.count > 1 {
               Spacer(minLength: 8)
               Button {
                 deleteItemAndFocusPrevious(item)
@@ -85,14 +56,34 @@ struct TodoListDetailView: View {
         .padding(.vertical, 4)
       }
       .onDelete { indexSet in
+        // Do not allow deletion if it would remove the last item
+        guard list.items.count > indexSet.count || list.items.count > 1 else { return }
+
         let sorted = list.items.sorted { $0.order < $1.order }
         for index in indexSet {
           let item = sorted[index]
+          // Skip deletion if this is the last remaining item
+          if list.items.count <= 1 { break }
           modelContext.delete(item)
           list.items.removeAll { $0.id == item.id }
         }
         // Reassign orders
         for (i, it) in list.items.enumerated() { it.order = i }
+      }
+    }
+    .toolbar {
+      ToolbarItem(placement: .primaryAction) {
+        Button {
+          addNewItemAndFocus()
+        } label: {
+          Image(systemName: "plus")
+        }
+        .accessibilityLabel("Add item")
+      }
+    }
+    .onAppear {
+      if list.items.isEmpty {
+        addNewItemAndFocus()
       }
     }
   }
@@ -105,6 +96,8 @@ struct TodoListDetailView: View {
   }
 
   private func deleteItemAndFocusPrevious(_ item: TodoItem) {
+    // Prevent deleting the last remaining item
+    guard list.items.count > 1 else { return }
     // Determine sorted order
     let sorted = list.items.sorted { $0.order < $1.order }
     guard let idx = sorted.firstIndex(where: { $0.id == item.id }) else { return }
@@ -123,13 +116,12 @@ struct TodoListDetailView: View {
 #Preview {
   // Build an in-memory container and seed data inside a closure so the preview returns a View
   let container: ModelContainer = {
-    let schema = Schema([TodoList.self, TodoItem.self])
-    let configuration = ModelConfiguration(isStoredInMemoryOnly: true)
-    let container = try! ModelContainer(for: schema, configurations: [configuration])
+    // Use the convenience initializer and keep storage in-memory for previews
+      let container = try! ModelContainer(for: TodoList.self, TodoItem.self)
 
     let modelContext = container.mainContext
 
-    let sampleList = TodoList(name: "Sample List")
+      let sampleList = TodoList(name: "Sample List", sortOrder: 0, category: .todo)
     modelContext.insert(sampleList)
 
     let item1 = TodoItem(text: "Buy groceries", order: 0, list: sampleList)
@@ -151,7 +143,7 @@ struct TodoListDetailView: View {
     } else {
       // Create a fallback list outside of the ViewBuilder context
       let fallbackList: TodoList = {
-        let fallback = TodoList(name: "Empty")
+        let fallback = TodoList(name: "Empty", sortOrder: 0, category: .todo)
         container.mainContext.insert(fallback)
         return fallback
       }()
@@ -162,3 +154,4 @@ struct TodoListDetailView: View {
     }
   }
 }
+

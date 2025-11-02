@@ -18,19 +18,19 @@ struct ContentView: View {
         SortDescriptor(\TodoList.createdAt, order: .forward)
     ]) private var lists: [TodoList]
 
-    @State private var isPresentingNewListSheet = false
-    @State private var pendingListName: String = ""
-    @State private var listToRename: TodoList? = nil
-    @State private var renameText: String = ""
-    @State private var pendingCategory: ListCategory = .todo
-    @State private var renameCategory: ListCategory = .todo
+    @State private var isPresentingEditor = false
+    @State private var editorMode: ListEditorMode = .new
+    @State private var editorName: String = ""
+    @State private var editorCategory: ListCategory = .todo
+    @State private var listBeingEdited: TodoList? = nil
 
     var body: some View {
         NavigationStack {
             List {
                 ForEach(ListCategory.allCases, id: \.self) { category in
+                    let sectionLists: [TodoList] = lists.filter { $0.category == category }
                     Section {
-                        ForEach(lists.filter { $0.category == category }) { list in
+                        ForEach(sectionLists) { list in
                             NavigationLink(destination: TodoListDetailView(list: list)) {
                                 HStack {
                                     Text(list.name).lineLimit(1)
@@ -40,30 +40,35 @@ struct ContentView: View {
                             .contentShape(Rectangle())
                             .contextMenu {
                                 Button("Edit") {
-                                    listToRename = list
-                                    renameText = list.name
-                                    renameCategory = list.category
+                                    listBeingEdited = list
+                                    editorName = list.name
+                                    editorCategory = list.category
+                                    editorMode = .edit
+                                    isPresentingEditor = true
                                 }
                                 Button(role: .destructive) { delete(list) } label: { Label("Delete", systemImage: "trash") }
                             }
                             .swipeActions {
                                 Button {
-                                    listToRename = list
-                                    renameText = list.name
-                                    renameCategory = list.category
+                                    listBeingEdited = list
+                                    editorName = list.name
+                                    editorCategory = list.category
+                                    editorMode = .edit
+                                    isPresentingEditor = true
                                 } label: { Label("Edit", systemImage: "pencil") }
                                 Button(role: .destructive) { delete(list) } label: { Label("Delete", systemImage: "trash") }
                             }
                         }
                         .onDelete { indexSet in
                             // Map indexSet within the filtered array back to global indices
-                            let filtered = lists.enumerated().filter { $0.element.category == category }
-                            let global = IndexSet(indexSet.compactMap { filtered[$0].offset })
+                            let filteredEnumerated = lists.enumerated().filter { $0.element.category == category }
+                            let global = IndexSet(indexSet.compactMap { filteredEnumerated[$0].offset })
                             deleteLists(offsets: global)
                         }
                         .onMove { from, to in
                             // Move only within this section by translating indexes
-                            let indices = lists.enumerated().filter { $0.element.category == category }.map { $0.offset }
+                            let filteredEnumerated = lists.enumerated().filter { $0.element.category == category }
+                            let indices = filteredEnumerated.map { $0.offset }
                             let fromGlobal = IndexSet(from.map { indices[$0] })
                             // Compute destination in global by inserting at mapped position
                             let toGlobal = to < indices.count ? indices[to] : lists.endIndex
@@ -88,55 +93,24 @@ struct ContentView: View {
                 }
             }
         }
-        .sheet(isPresented: $isPresentingNewListSheet) {
-            NavigationStack {
-                Form {
-                    Section(header: Text("Name")) {
-                        TextField("List name", text: $pendingListName)
-                            .textInputAutocapitalization(.words)
-                            .submitLabel(.done)
-                            .onSubmit { commitNewList() }
-                    }
-                    Section(header: Text("Category")) {
-                        Picker("Category", selection: $pendingCategory) {
-                            ForEach(ListCategory.allCases) { cat in
-                                HStack { Image(systemName: cat.iconName); Text(cat.rawValue) }
-                                    .tag(cat)
-                            }
-                        }
-                    }
-                }
-                .navigationTitle("New List")
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { isPresentingNewListSheet = false } }
-                    ToolbarItem(placement: .confirmationAction) { Button("Create") { commitNewList() }.disabled(pendingListName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
-                }
-            }
-        }
-        .sheet(item: $listToRename) { list in
-            NavigationStack {
-                Form {
-                    Section(header: Text("Name")) {
-                        TextField("List name", text: $renameText)
-                            .textInputAutocapitalization(.words)
-                            .submitLabel(.done)
-                            .onSubmit { commitRename(list) }
-                    }
-                    Section(header: Text("Category")) {
-                        Picker("Category", selection: $renameCategory) {
-                            ForEach(ListCategory.allCases) { cat in
-                                HStack { Image(systemName: cat.iconName); Text(cat.rawValue) }
-                                    .tag(cat)
-                            }
-                        }
+        .sheet(isPresented: $isPresentingEditor) {
+            ListEditorView(
+                mode: editorMode,
+                name: $editorName,
+                category: $editorCategory,
+                onCancel: {
+                    isPresentingEditor = false
+                    listBeingEdited = nil
+                },
+                onConfirm: {
+                    switch editorMode {
+                    case .new:
+                        commitNewList()
+                    case .edit:
+                        if let list = listBeingEdited { commitEdit(list) }
                     }
                 }
-                .navigationTitle("Edit List")
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { listToRename = nil } }
-                    ToolbarItem(placement: .confirmationAction) { Button("Save") { commitRename(list) }.disabled(renameText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
-                }
-            }
+            )
         }
         .navigationSplitViewStyle(.balanced)
     }
@@ -145,31 +119,33 @@ struct ContentView: View {
 
     private func addList() {
         withAnimation {
-            pendingListName = ""
-            pendingCategory = .todo
-            isPresentingNewListSheet = true
+            editorName = ""
+            editorCategory = .todo
+            editorMode = .new
+            isPresentingEditor = true
         }
     }
 
     private func commitNewList() {
-        let name = pendingListName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let name = editorName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
         withAnimation {
             let nextOrder = (lists.map { $0.sortOrder }.max() ?? -1) + 1
-            let list = TodoList(name: name, sortOrder: nextOrder, category: pendingCategory)
+            let list = TodoList(name: name, sortOrder: nextOrder, category: editorCategory)
             modelContext.insert(list)
         }
-        isPresentingNewListSheet = false
-        pendingListName = ""
+        isPresentingEditor = false
+        editorName = ""
     }
 
-    private func commitRename(_ list: TodoList) {
-        let name = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+    private func commitEdit(_ list: TodoList) {
+        let name = editorName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return }
         list.name = name
-        list.category = renameCategory
-        listToRename = nil
-        renameText = ""
+        list.category = editorCategory
+        isPresentingEditor = false
+        listBeingEdited = nil
+        editorName = ""
     }
 
     private func deleteLists(offsets: IndexSet) {
@@ -186,9 +162,12 @@ struct ContentView: View {
         for (index, item) in working.enumerated() { item.sortOrder = index }
     }
 
-    private func rename(_ list: TodoList) {
-        listToRename = list
-        renameText = list.name
+    private func edit(_ list: TodoList) {
+        listBeingEdited = list
+        editorName = list.name
+        editorCategory = list.category
+        editorMode = .edit
+        isPresentingEditor = true
     }
 
     private func delete(_ list: TodoList) {
@@ -214,8 +193,8 @@ struct ContentView: View {
         return "\(base) \(i)"
     }
 
-    private func suggestRenamed(from current: String) -> String {
-        // Very simple rename suggestion to illustrate; replace with real UI later
+    private func suggestEditd(from current: String) -> String {
+        // Very simple edit suggestion to illustrate; replace with real UI later
         let trimmed = current.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty { return defaultNewListName() }
         if let lastSpace = trimmed.lastIndex(of: " "), let num = Int(trimmed[trimmed.index(after: lastSpace)...]) {
