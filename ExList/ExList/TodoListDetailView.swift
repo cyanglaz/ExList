@@ -7,81 +7,121 @@ struct TodoListDetailView: View {
   @Bindable var list: TodoList
 
   @FocusState private var focusedItemID: UUID?
+  @FocusState private var focusedGroupID: UUID?
+
+  @State private var isShowingDeleteGroupAlert = false
+  @State private var pendingGroupDeletion: TodoGroup? = nil
 
   var body: some View {
     // Compute once to keep the List builder simple for the type-checker
-    let sortedItems = list.items.sorted { $0.order < $1.order }
+    let sortedGroups = list.groups.sorted { $0.order < $1.order }
     return ScrollView {
       LazyVStack(spacing: 0, pinnedViews: []) {
-        ForEach(sortedItems, id: \.id) { item in
-          // Create explicit bindings to reduce closure complexity
-          let isDoneBinding = Binding<Bool>(
-            get: { item.isDone },
-            set: { newValue in item.isDone = newValue }
-          )
-          let textBinding = Binding<String>(
-            get: { item.text },
-            set: { newText in item.text = newText }
-          )
-          HStack {
-  #if os(macOS)
-            HStack(spacing: 8) {
-              Toggle(isOn: isDoneBinding) {
-                TextField("Todo item", text: textBinding)
-                  .textFieldStyle(.plain)
-                  .controlSize(.small)
-                  .font(.caption2)
-                  .disableAutocorrection(true)
-                  .onSubmit { addNewItemAndFocus() }
-                  .focused($focusedItemID, equals: item.id)
-              }
-              .toggleStyle(.checkbox)
-              .controlSize(.mini)
+        ForEach(sortedGroups, id: \.id) { group in
+          // Group header with editable name and delete button
+          HStack(spacing: 8) {
+            TextField("Group name", text: Binding(
+              get: { group.name },
+              set: { group.name = $0 }
+            ))
+            .font(.title3)
+            .textFieldStyle(.plain)
+            .textContentType(.none)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled(true)
+            .focused($focusedGroupID, equals: group.id)
+            .onSubmit { addNewItemAndFocus(in: group) }
 
-              Spacer(minLength: 4)
-              Button {
-                deleteItemAndFocusPrevious(item)
-              } label: {
-                Image(systemName: "trash")
-                  .foregroundStyle(.secondary)
-              }
-              .buttonStyle(.plain)
-              .accessibilityLabel("Delete item")
+            Spacer(minLength: 4)
+
+            Button(role: .destructive) {
+              pendingGroupDeletion = group
+              isShowingDeleteGroupAlert = true
+            } label: {
+              Image(systemName: "trash")
             }
-  #else
-            HStack(spacing: 8) {
-              Checkbox(isOn: isDoneBinding)
-                .controlSize(.mini)
-              TextField("Todo item", text: textBinding)
-                .font(.default)
-                .disableAutocorrection(true)
-                .focused($focusedItemID, equals: item.id)
-                .onSubmit { addNewItemAndFocus() }
-                .textFieldStyle(.plain)
-                .controlSize(.mini)
-              Spacer(minLength: 4)
-              Button {
-                deleteItemAndFocusPrevious(item)
-              } label: {
-                Image(systemName: "trash")
-                  .foregroundStyle(.secondary)
-              }
-              .buttonStyle(.plain)
-              .accessibilityLabel("Delete item")
-            }
-  #endif
+            .buttonStyle(.plain)
+            .accessibilityLabel("Delete group")
           }
-          .frame(height: 20)
-          .frame(maxWidth: 500, alignment: .leading)
-          .padding(.vertical, 8)
+          .padding(.vertical, 6)
           .padding(.horizontal, 20)
+
+          // Group items
+          let sortedItems = group.items.sorted { $0.order < $1.order }
+          ForEach(sortedItems, id: \.id) { item in
+            // Create explicit bindings to reduce closure complexity
+            let isDoneBinding = Binding<Bool>(
+              get: { item.isDone },
+              set: { newValue in item.isDone = newValue }
+            )
+            let textBinding = Binding<String>(
+              get: { item.text },
+              set: { newText in item.text = newText }
+            )
+            HStack {
+#if os(macOS)
+              HStack(spacing: 8) {
+                Toggle(isOn: isDoneBinding) {
+                  TextField("Todo item", text: textBinding)
+                    .textFieldStyle(.plain)
+                    .controlSize(.small)
+                    .font(.caption2)
+                    .textContentType(.none)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled(true)
+                    .onSubmit { addNewItem(after: item, in: group) }
+                    .focused($focusedItemID, equals: item.id)
+                }
+                .toggleStyle(.checkbox)
+                .controlSize(.mini)
+
+                Spacer(minLength: 4)
+                Button {
+                  deleteItemAndFocusPrevious(item, in: group)
+                } label: {
+                  Image(systemName: "trash")
+                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Delete item")
+              }
+#else
+              HStack(spacing: 8) {
+                Checkbox(isOn: isDoneBinding)
+                  .controlSize(.mini)
+                TextField("Todo item", text: textBinding)
+                  .font(.default)
+                  .textContentType(.none)
+                  .textInputAutocapitalization(.never)
+                  .autocorrectionDisabled(true)
+                  .focused($focusedItemID, equals: item.id)
+                  .onSubmit { addNewItem(after: item, in: group) }
+                  .textFieldStyle(.plain)
+                  .controlSize(.mini)
+                Spacer(minLength: 4)
+                Button {
+                  deleteItemAndFocusPrevious(item, in: group)
+                } label: {
+                  Image(systemName: "trash")
+                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Delete item")
+              }
+#endif
+            }
+            .frame(height: 20)
+            .frame(maxWidth: 500, alignment: .leading)
+            .padding(.vertical, 8)
+            .padding(.horizontal, 20)
+          }
         }
       }
     }
     .toolbar {
       ToolbarItem(placement: .primaryAction) {
         Button {
-          addNewItemAndFocus()
+          addNewGroupAndFocus()
         } label: {
           Image(systemName: "plus")
         }
@@ -89,33 +129,88 @@ struct TodoListDetailView: View {
       }
     }
     .onAppear {
-      if list.items.isEmpty {
-        addNewItemAndFocus()
+      if list.groups.isEmpty { addNewGroupAndFocus() }
+    }
+    .alert("Delete Group?", isPresented: $isShowingDeleteGroupAlert, presenting: pendingGroupDeletion) { group in
+      Button("Cancel", role: .cancel) { pendingGroupDeletion = nil }
+      Button("Delete", role: .destructive) {
+        if let group = pendingGroupDeletion { deleteGroup(group) }
+        pendingGroupDeletion = nil
       }
+    } message: { group in
+      Text("This will delete the group \"\(group.name.isEmpty ? "Untitled" : group.name)\" and all its items. This action cannot be undone.")
     }
   }
 
-  private func addNewItemAndFocus() {
-    let newItem = TodoItem(text: "", order: list.items.count, list: list)
+  private func addNewGroupAndFocus() {
+    let newGroup = TodoGroup(name: "", order: list.groups.count, list: list)
+    modelContext.insert(newGroup)
+    list.groups.append(newGroup)
+    focusedGroupID = newGroup.id
+  }
+
+  private func deleteGroup(_ group: TodoGroup) {
+    // Delete group and its items (cascade via model)
+    modelContext.delete(group)
+    list.groups.removeAll { $0.id == group.id }
+    // Normalize group order
+    for (i, g) in list.groups.sorted(by: { $0.order < $1.order }).enumerated() { g.order = i }
+  }
+
+  private func addNewItemAndFocus(in group: TodoGroup) {
+    // Insert new item at the front of the group
+    let newItem = TodoItem(text: "", order: 0, group: group)
     modelContext.insert(newItem)
-    list.items.append(newItem)
+    
+    // Prepend and normalize orders so sorting by `order` puts the new item first
+    group.items.insert(newItem, at: 0)
+    for (i, it) in group.items.enumerated() { it.order = i }
+    
     focusedItemID = newItem.id
   }
 
-  private func deleteItemAndFocusPrevious(_ item: TodoItem) {
-    // Prevent deleting the last remaining item
-    guard list.items.count > 1 else { return }
-    // Determine sorted order
-    let sorted = list.items.sorted { $0.order < $1.order }
+  private func addNewItem(after anchor: TodoItem, in group: TodoGroup) {
+    // Determine insertion index based on current sorted order
+    let sorted = group.items.sorted { $0.order < $1.order }
+    guard let anchorIdx = sorted.firstIndex(where: { $0.id == anchor.id }) else {
+      // Fallback: append to end if anchor not found
+      let fallback = TodoItem(text: "", order: group.items.count, group: group)
+      modelContext.insert(fallback)
+      group.items.append(fallback)
+      focusedItemID = fallback.id
+      return
+    }
+
+    // Create new item with temporary order; we'll normalize after inserting
+    let newItem = TodoItem(text: "", order: 0, group: group)
+    modelContext.insert(newItem)
+
+    // Insert into the underlying items array after the anchor's position
+    // We need the corresponding index in the group's array; compute by id
+    if let concreteIdx = group.items.firstIndex(where: { $0.id == sorted[anchorIdx].id }) {
+      let insertIdx = min(concreteIdx + 1, group.items.count)
+      group.items.insert(newItem, at: insertIdx)
+    } else {
+      // If mapping fails, append as a safe fallback
+      group.items.append(newItem)
+    }
+
+    // Normalize orders to preserve the visual order
+    for (i, it) in group.items.enumerated() { it.order = i }
+
+    // Focus the newly created item
+    focusedItemID = newItem.id
+  }
+
+  private func deleteItemAndFocusPrevious(_ item: TodoItem, in group: TodoGroup) {
+    // Prevent deleting the last remaining item in the group if you want at least one item
+    // Here we allow empty groups, so no guard
+    let sorted = group.items.sorted { $0.order < $1.order }
     guard let idx = sorted.firstIndex(where: { $0.id == item.id }) else { return }
-    // Compute previous focus target before mutation
     let previousTargetID: UUID? = idx > 0 ? sorted[sorted.index(before: idx)].id : nil
-    // Delete from context and list
     modelContext.delete(item)
-    list.items.removeAll { $0.id == item.id }
-    // Normalize order
-    for (i, it) in list.items.sorted(by: { $0.order < $1.order }).enumerated() { it.order = i }
-    // Focus previous if available
+    group.items.removeAll { $0.id == item.id }
+    for (i, it) in group.items.sorted(by: { $0.order < $1.order }).enumerated() { it.order = i }
     focusedItemID = previousTargetID
   }
 }
@@ -131,11 +226,16 @@ struct TodoListDetailView: View {
       let sampleList = TodoList(name: "Sample List", sortOrder: 0, category: .todo)
     modelContext.insert(sampleList)
 
-    let item1 = TodoItem(text: "Buy groceries", order: 0, list: sampleList)
-    let item2 = TodoItem(text: "Walk the dog", order: 1, list: sampleList)
+    // Create a sample group and items (TodoList has groups, not direct items)
+    let group = TodoGroup(name: "Today", order: 0, list: sampleList)
+    modelContext.insert(group)
+    sampleList.groups.append(group)
+
+    let item1 = TodoItem(text: "Buy groceries", order: 0, group: group)
+    let item2 = TodoItem(text: "Walk the dog", order: 1, group: group)
     modelContext.insert(item1)
     modelContext.insert(item2)
-    sampleList.items.append(contentsOf: [item1, item2])
+    group.items.append(contentsOf: [item1, item2])
 
     return container
   }()

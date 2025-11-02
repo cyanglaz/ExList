@@ -7,7 +7,7 @@ import SwiftData
   var createdAt: Date
   var sortOrder: Int
   var category: ListCategory
-  @Relationship(deleteRule: .cascade) var items: [TodoItem]
+  @Relationship(deleteRule: .cascade) var groups: [TodoGroup]
 
   init(
     id: UUID = UUID(),
@@ -15,13 +15,13 @@ import SwiftData
     createdAt: Date = Date(),
     sortOrder: Int,
     category: ListCategory,
-    items: [TodoItem] = []
+    groups: [TodoGroup] = []
   ) {
     self.id = id
     self.name = name
     self.createdAt = createdAt
     self.sortOrder = sortOrder
     self.category = category
-    self.items = items
+    self.groups = groups
   }
 }

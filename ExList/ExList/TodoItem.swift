@@ -7,7 +7,7 @@ import SwiftUI
   var isDone: Bool
   var createdAt: Date
   var order: Int
-  @Relationship(inverse: \TodoList.items) var list: TodoList?
+  @Relationship(inverse: \TodoGroup.items) var group: TodoGroup?
 
   init(
     id: UUID = UUID(),
@@ -15,13 +15,13 @@ import SwiftUI
     isDone: Bool = false,
     createdAt: Date = Date(),
     order: Int = 0,
-    list: TodoList? = nil
+    group: TodoGroup? = nil
   ) {
     self.id = id
     self.text = text
     self.isDone = isDone
     self.createdAt = createdAt
     self.order = order
-    self.list = list
+    self.group = group
   }
 }

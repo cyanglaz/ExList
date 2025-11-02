@@ -13,6 +13,7 @@ struct ExListApp: App {
     var sharedModelContainer: ModelContainer = {
         let schema = Schema([
             TodoList.self,
+            TodoGroup.self,
             TodoItem.self
         ])
         let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
