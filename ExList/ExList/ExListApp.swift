@@ -1,0 +1,33 @@
+//
+//  ExListApp.swift
+//  ExList
+//
+//  Created by Chris Yang on 11/1/25.
+//
+
+import SwiftUI
+import SwiftData
+
+@main
+struct ExListApp: App {
+    var sharedModelContainer: ModelContainer = {
+        let schema = Schema([
+            TodoList.self,
+            TodoItem.self
+        ])
+        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+
+        do {
+            return try ModelContainer(for: schema, configurations: [modelConfiguration])
+        } catch {
+            fatalError("Could not create ModelContainer: \(error)")
+        }
+    }()
+
+    var body: some Scene {
+        WindowGroup {
+            ContentView()
+        }
+        .modelContainer(sharedModelContainer)
+    }
+}
