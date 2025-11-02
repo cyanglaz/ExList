@@ -11,36 +11,34 @@ struct TodoListDetailView: View {
   var body: some View {
     // Compute once to keep the List builder simple for the type-checker
     let sortedItems = list.items.sorted { $0.order < $1.order }
-    return List {
-      ForEach(sortedItems, id: \.id) { item in
-        // Create explicit bindings to reduce closure complexity
-        let isDoneBinding = Binding<Bool>(
-          get: { item.isDone },
-          set: { newValue in item.isDone = newValue }
-        )
-        let textBinding = Binding<String>(
-          get: { item.text },
-          set: { newText in item.text = newText }
-        )
-        HStack {
-#if os(macOS)
-          Toggle(isOn: isDoneBinding) {
-            TextField("Todo item", text: textBinding)
-              .disableAutocorrection(true)
-              .onSubmit { addNewItemAndFocus() }
-              .focused($focusedItemID, equals: item.id)
-          }
-          .toggleStyle(.checkbox)
-#else
-          HStack(spacing: 12) {
-            Checkbox(isOn: isDoneBinding)
-            TextField("Todo item", text: textBinding)
-              .disableAutocorrection(true)
-              .focused($focusedItemID, equals: item.id)
-              .onSubmit { addNewItemAndFocus() }
+    return ScrollView {
+      LazyVStack(spacing: 0, pinnedViews: []) {
+        ForEach(sortedItems, id: \.id) { item in
+          // Create explicit bindings to reduce closure complexity
+          let isDoneBinding = Binding<Bool>(
+            get: { item.isDone },
+            set: { newValue in item.isDone = newValue }
+          )
+          let textBinding = Binding<String>(
+            get: { item.text },
+            set: { newText in item.text = newText }
+          )
+          HStack {
+  #if os(macOS)
+            HStack(spacing: 8) {
+              Toggle(isOn: isDoneBinding) {
+                TextField("Todo item", text: textBinding)
+                  .textFieldStyle(.plain)
+                  .controlSize(.small)
+                  .font(.caption2)
+                  .disableAutocorrection(true)
+                  .onSubmit { addNewItemAndFocus() }
+                  .focused($focusedItemID, equals: item.id)
+              }
+              .toggleStyle(.checkbox)
+              .controlSize(.mini)
 
-            if item.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && list.items.count > 1 {
-              Spacer(minLength: 8)
+              Spacer(minLength: 4)
               Button {
                 deleteItemAndFocusPrevious(item)
               } label: {
@@ -48,27 +46,36 @@ struct TodoListDetailView: View {
                   .foregroundStyle(.secondary)
               }
               .buttonStyle(.plain)
-              .accessibilityLabel("Delete empty item")
+              .accessibilityLabel("Delete item")
             }
+  #else
+            HStack(spacing: 8) {
+              Checkbox(isOn: isDoneBinding)
+                .controlSize(.mini)
+              TextField("Todo item", text: textBinding)
+                .font(.default)
+                .disableAutocorrection(true)
+                .focused($focusedItemID, equals: item.id)
+                .onSubmit { addNewItemAndFocus() }
+                .textFieldStyle(.plain)
+                .controlSize(.mini)
+              Spacer(minLength: 4)
+              Button {
+                deleteItemAndFocusPrevious(item)
+              } label: {
+                Image(systemName: "trash")
+                  .foregroundStyle(.secondary)
+              }
+              .buttonStyle(.plain)
+              .accessibilityLabel("Delete item")
+            }
+  #endif
           }
-#endif
+          .frame(height: 20)
+          .frame(maxWidth: 500, alignment: .leading)
+          .padding(.vertical, 8)
+          .padding(.horizontal, 20)
         }
-        .padding(.vertical, 4)
-      }
-      .onDelete { indexSet in
-        // Do not allow deletion if it would remove the last item
-        guard list.items.count > indexSet.count || list.items.count > 1 else { return }
-
-        let sorted = list.items.sorted { $0.order < $1.order }
-        for index in indexSet {
-          let item = sorted[index]
-          // Skip deletion if this is the last remaining item
-          if list.items.count <= 1 { break }
-          modelContext.delete(item)
-          list.items.removeAll { $0.id == item.id }
-        }
-        // Reassign orders
-        for (i, it) in list.items.enumerated() { it.order = i }
       }
     }
     .toolbar {

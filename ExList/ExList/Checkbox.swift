@@ -3,7 +3,7 @@ import SwiftUI
 
 struct Checkbox: View {
   @Binding var isOn: Bool
-  var size: CGFloat = 22
+  var size: CGFloat =  20
   var body: some View {
     Button(action: { isOn.toggle() }) {
       ZStack {
