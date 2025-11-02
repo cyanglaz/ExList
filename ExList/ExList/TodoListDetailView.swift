@@ -47,7 +47,9 @@ struct TodoListDetailView: View {
           .padding(.horizontal, 20)
 
           // Group items
-          let sortedItems = group.items.sorted { $0.order < $1.order }
+          let sortedItems = group.items.sorted { lhs, rhs in
+            (lhs.isDone ? 1 : 0, lhs.order) < (rhs.isDone ? 1 : 0, rhs.order)
+          }
           ForEach(sortedItems, id: \.id) { item in
             // Create explicit bindings to reduce closure complexity
             let isDoneBinding = Binding<Bool>(
