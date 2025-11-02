@@ -130,6 +130,7 @@ struct TodoListDetailView: View {
         .accessibilityLabel("Add item")
       }
     }
+    .navigationTitle(list.name)
     .onAppear {
       if list.groups.isEmpty { addNewGroupAndFocus() }
     }
