@@ -16,10 +16,10 @@ struct ExListApp: App {
             TodoGroup.self,
             TodoItem.self
         ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-
+        // Enable CloudKit backing for SwiftData. Use the default container.
+        var config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false, cloudKitDatabase: .automatic)
         do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
+            return try ModelContainer(for: schema, configurations: [config])
         } catch {
             fatalError("Could not create ModelContainer: \(error)")
         }
@@ -32,3 +32,4 @@ struct ExListApp: App {
         .modelContainer(sharedModelContainer)
     }
 }
+

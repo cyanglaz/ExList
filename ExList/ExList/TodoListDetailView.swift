@@ -11,6 +11,8 @@ struct TodoListDetailView: View {
 
   @State private var isShowingDeleteGroupAlert = false
   @State private var pendingGroupDeletion: TodoGroup? = nil
+  @State private var isPresentingShare = false
+  @State private var shareErrorMessage: String? = nil
 
   var body: some View {
     // Compute once to keep the List builder simple for the type-checker
@@ -121,7 +123,14 @@ struct TodoListDetailView: View {
       }
     }
     .toolbar {
-      ToolbarItem(placement: .primaryAction) {
+      ToolbarItemGroup(placement: .primaryAction) {
+        Button {
+          startSharing()
+        } label: {
+          Image(systemName: "square.and.arrow.up")
+        }
+        .accessibilityLabel("Share list")
+
         Button {
           addNewGroupAndFocus()
         } label: {
@@ -142,6 +151,11 @@ struct TodoListDetailView: View {
       }
     } message: { group in
       Text("This will delete the group \"\(group.name.isEmpty ? "Untitled" : group.name)\" and all its items. This action cannot be undone.")
+    }
+    .alert("Sharing Error", isPresented: Binding(get: { shareErrorMessage != nil }, set: { if !$0 { shareErrorMessage = nil } })) {
+      Button("OK", role: .cancel) {}
+    } message: {
+      Text(shareErrorMessage ?? "An unknown error occurred while preparing the share.")
     }
   }
 
@@ -216,6 +230,27 @@ struct TodoListDetailView: View {
     for (i, it) in group.items.sorted(by: { $0.order < $1.order }).enumerated() { it.order = i }
     focusedItemID = previousTargetID
   }
+
+  private func startSharing() {
+    #if os(iOS)
+    // Attempt to present the CloudKit sharing UI for this list.
+    Task { @MainActor in
+      do {
+        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+              let root = scene.keyWindow?.rootViewController else {
+          shareErrorMessage = "Unable to find a window to present sharing UI."
+          return
+        }
+        try await ShareController.presentShare(for: list, in: modelContext, from: root)
+      } catch {
+        shareErrorMessage = error.localizedDescription
+      }
+    }
+    #else
+    // TODO: Implement macOS sharing presenter.
+    shareErrorMessage = "Sharing UI is not yet implemented on this platform."
+    #endif
+  }
 }
 
 #Preview {
@@ -264,4 +299,3 @@ struct TodoListDetailView: View {
     }
   }
 }
-
